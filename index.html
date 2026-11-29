@@ -252,6 +252,10 @@ th.l{color:var(--lead)} th.f{color:var(--follow)}
 .toggles{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .chip:disabled{opacity:.45;cursor:default}
 .tg{text-transform:none;letter-spacing:.02em;font-size:13px}
+.cswitch{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.cswitch .chip{font-size:14px;padding:7px 18px;min-height:40px}
+.cswitch .chip[aria-pressed="true"]{background:var(--savoy);border-color:var(--savoy);color:#fff}
+@media (max-width:560px){.cswitch .chip{flex:1 1 0;justify-content:center;min-height:44px}}
 .tg[aria-pressed="true"]::before{content:"\2713\00a0"}
 .callbox{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:16px;align-items:center;border:1px solid var(--ink);background:var(--sunk);padding:18px;border-radius:var(--r)}
 .callbox strong{display:block;font-family:var(--display);font-weight:400;font-size:clamp(22px,4vw,34px);line-height:1.1;text-transform:uppercase;overflow-wrap:anywhere;margin-top:2px}
@@ -592,7 +596,7 @@ function moveInfo(t){
   return {len:len,b:b,acc:acc,names:names}}
 
 /* settings remembered in this browser only */
-var PREF={click:true,countin:true,voice:false,music:false,style:'band',mBpm:140,mClick:false,mVoice:false,
+var PREF={click:true,countin:true,voice:false,music:false,style:'band',mBpm:140,mCount:8,mClick:false,mVoice:false,
   cBpm:130,cMusic:true,cClick:false,cVoice:true,cBasics:false,cMoves:null,sMusic:true,sClick:true,sVoice:true};
 try{Object.assign(PREF,JSON.parse(localStorage.getItem('lh-prefs')||'{}'))}catch(e){}
 if(PREF.voice===true)PREF.voice='counts';if(['counts','steps'].indexOf(PREF.voice)<0)PREF.voice='off';
@@ -643,19 +647,27 @@ var taps=[],tapBpm=0;
 function tempoName(){var v=PREF.mBpm;txt('m-name',v<120?'Slow — good for drilling footwork':v<150?'Medium — the social-dance sweet spot':v<190?'Up-tempo — keep the steps small':'Fast — balboa and shag territory')}
 function renderMusic(){
   var h='<section class="sheet"><h2>Music &amp; Tempo</h2><p class="summary">A swing groove to practise against at any tempo: brushes, ride cymbal, walking bass and rhythm guitar, played by your browser. Pick a tempo, or tap along to a song you heard in class to find its BPM.</p>';
-  h+='<div class="player">'+tempoHtml('m',PREF.mBpm,90,230)+'<p class="note" id="m-name" style="margin:0"></p>';
+  if(PREF.mCount!==6)PREF.mCount=8;
+  h+='<div class="player"><div class="cswitch" role="group" aria-label="Count in"><span class="note">Count in</span>'+[6,8].map(function(n){return '<button class="chip" data-count="'+n+'" aria-pressed="'+(PREF.mCount===n)+'">'+n+'-count</button>'}).join('')+'</div>'+tempoHtml('m',PREF.mBpm,90,230)+'<p class="note" id="m-name" style="margin:0"></p>';
   h+='<div class="toggles"><span class="note">Quick tempo</span>'+[120,140,160,180].map(function(v){return '<button class="chip" data-q="'+v+'">'+v+'</button>'}).join('')+'</div>';
-  h+='<div class="toggles"><span class="note">Sound</span>'+[['band','Full band'],['drums','Drums only'],['click','Click only']].map(function(s){return '<button class="chip" data-style="'+s[0]+'" aria-pressed="'+(PREF.style===s[0])+'">'+s[1]+'</button>'}).join('')+tg('mClick','Click on top')+tg('mVoice','Say counts 1–8')+'</div>';
-  h+='<div class="beats" id="m-dots">'+dots('m-dots',8)+'</div></div>';
+  h+='<div class="toggles"><span class="note">Sound</span>'+[['band','Full band'],['drums','Drums only'],['click','Click only']].map(function(s){return '<button class="chip" data-style="'+s[0]+'" aria-pressed="'+(PREF.style===s[0])+'">'+s[1]+'</button>'}).join('')+tg('mClick','Click on top')+tg('mVoice','Say the counts')+'</div>';
+  h+='<div class="beats" id="m-dots">'+dots('m-dots',PREF.mCount)+'</div></div>';
   h+='<div><p class="label">Tap tempo</p><div class="tapbox"><button class="tap" id="m-tap">Tap</button><div><div class="tapv" id="m-tapv">— BPM</div><p class="fine">Tap on each beat, at least four times.</p></div><button id="m-tapuse" disabled>Use this tempo</button></div></div>';
   h+='<p class="fine">The groove is generated in the browser, not a recording, so it works offline and at any tempo. Real songs still beat it for feel: dance to records once the steps are in your feet.</p></section>';
   $('pbody').innerHTML=h;
   var apply=wireTempo('m','mBpm','music');tempoName();
   $('m-go').onclick=function(){if(TR.owner==='music'){trStop();return}
-    if(!trStart(PREF.mBpm,function(beat,t,spb){groove(beat,t,spb,PREF.style);var pos=((beat%8)+8)%8;
+    // A switch while playing takes effect at the start of the next 8-beat phrase, so the music stays in step.
+    var len=PREF.mCount,origin=0;
+    if(!trStart(PREF.mBpm,function(beat,t,spb){groove(beat,t,spb,PREF.style);
+      if(PREF.mCount!==len&&((beat%8)+8)%8===0){len=PREF.mCount;origin=beat}
+      var pos=(((beat-origin)%len)+len)%len,n=len;
       if(PREF.style==='click'||PREF.mClick)SND.click(t,pos===0?'one':'beat');
-      if(PREF.mVoice)say(WORDS[pos+1],t,1.6);at(t,function(){lightDot('m-dots',pos,8)})},0,'music'))return;
-    goBtn('m',true);TR.onstop=function(){goBtn('m',false);lightDot('m-dots',-1,8)}};
+      if(PREF.mVoice)say(WORDS[pos+1],t,1.6);at(t,function(){lightDot('m-dots',pos,n)})},0,'music'))return;
+    goBtn('m',true);TR.onstop=function(){goBtn('m',false);lightDot('m-dots',-1,PREF.mCount)}};
+  $('pbody').querySelectorAll('[data-count]').forEach(function(b){b.onclick=function(){PREF.mCount=+b.dataset.count;savePref();
+    $('pbody').querySelectorAll('[data-count]').forEach(function(x){x.setAttribute('aria-pressed',String(x===b))});
+    if(TR.owner!=='music')lightDot('m-dots',-1,PREF.mCount);else toast('Switching to '+PREF.mCount+'-count at the next phrase')}});
   $('pbody').querySelectorAll('[data-q]').forEach(function(b){b.onclick=function(){apply(b.dataset.q)}});
   $('pbody').querySelectorAll('[data-style]').forEach(function(b){b.onclick=function(){PREF.style=b.dataset.style;savePref();$('pbody').querySelectorAll('[data-style]').forEach(function(x){x.setAttribute('aria-pressed',String(x===b))})}});
   $('m-tap').addEventListener('pointerdown',function(e){e.preventDefault();var n=performance.now(),b=$('m-tap');
