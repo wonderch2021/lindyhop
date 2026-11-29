@@ -596,7 +596,7 @@ function moveInfo(t){
   return {len:len,b:b,acc:acc,names:names}}
 
 /* settings remembered in this browser only */
-var PREF={click:true,countin:true,voice:false,music:false,style:'band',mBpm:140,mCount:8,mClick:false,mVoice:false,
+var PREF={click:true,countin:true,voice:false,music:false,style:'band',mBpm:140,mCount:8,mClick:false,mVoice:false,mSay:null,
   cBpm:130,cMusic:true,cClick:false,cVoice:true,cBasics:false,cMoves:null,sMusic:true,sClick:true,sVoice:true};
 try{Object.assign(PREF,JSON.parse(localStorage.getItem('lh-prefs')||'{}'))}catch(e){}
 if(PREF.voice===true)PREF.voice='counts';if(['counts','steps'].indexOf(PREF.voice)<0)PREF.voice='off';
@@ -645,12 +645,17 @@ function renderPractice(){
 /* --- 2. music & tempo --- */
 var taps=[],tapBpm=0;
 function tempoName(){var v=PREF.mBpm;txt('m-name',v<120?'Slow — good for drilling footwork':v<150?'Medium — the social-dance sweet spot':v<190?'Up-tempo — keep the steps small':'Fast — balboa and shag territory')}
+// Step names spoken on the count they start: 6-count = rock step, triple step, triple step;
+// 8-count = rock step, triple step, step step, triple step.
+var STEPCALL={6:{0:'rock step',2:'triple step',4:'triple step'},8:{0:'rock step',2:'triple step',4:'step step',6:'triple step'}};
 function renderMusic(){
   var h='<section class="sheet"><h2>Music &amp; Tempo</h2><p class="summary">A swing groove to practise against at any tempo: brushes, ride cymbal, walking bass and rhythm guitar, played by your browser. Pick a tempo, or tap along to a song you heard in class to find its BPM.</p>';
   if(PREF.mCount!==6)PREF.mCount=8;
+  if(['off','counts','steps'].indexOf(PREF.mSay)<0)PREF.mSay=PREF.mVoice?'counts':'off';
   h+='<div class="player"><div class="cswitch" role="group" aria-label="Count in"><span class="note">Count in</span>'+[6,8].map(function(n){return '<button class="chip" data-count="'+n+'" aria-pressed="'+(PREF.mCount===n)+'">'+n+'-count</button>'}).join('')+'</div>'+tempoHtml('m',PREF.mBpm,90,230)+'<p class="note" id="m-name" style="margin:0"></p>';
   h+='<div class="toggles"><span class="note">Quick tempo</span>'+[120,140,160,180].map(function(v){return '<button class="chip" data-q="'+v+'">'+v+'</button>'}).join('')+'</div>';
-  h+='<div class="toggles"><span class="note">Sound</span>'+[['band','Full band'],['drums','Drums only'],['click','Click only']].map(function(s){return '<button class="chip" data-style="'+s[0]+'" aria-pressed="'+(PREF.style===s[0])+'">'+s[1]+'</button>'}).join('')+tg('mClick','Click on top')+tg('mVoice','Say the counts')+'</div>';
+  h+='<div class="toggles"><span class="note">Sound</span>'+[['band','Full band'],['drums','Drums only'],['click','Click only']].map(function(s){return '<button class="chip" data-style="'+s[0]+'" aria-pressed="'+(PREF.style===s[0])+'">'+s[1]+'</button>'}).join('')+tg('mClick','Click on top')+'</div>';
+  h+='<div class="toggles"><span class="note">Voice</span>'+[['off','Off'],['counts','Counts'],['steps','Rock step / triple step']].map(function(v){return '<button class="chip tg" data-msay="'+v[0]+'" aria-pressed="'+(PREF.mSay===v[0])+'">'+v[1]+'</button>'}).join('')+'</div>';
   h+='<div class="beats" id="m-dots">'+dots('m-dots',PREF.mCount)+'</div></div>';
   h+='<div><p class="label">Tap tempo</p><div class="tapbox"><button class="tap" id="m-tap">Tap</button><div><div class="tapv" id="m-tapv">— BPM</div><p class="fine">Tap on each beat, at least four times.</p></div><button id="m-tapuse" disabled>Use this tempo</button></div></div>';
   h+='<p class="fine">The groove is generated in the browser, not a recording, so it works offline and at any tempo. Real songs still beat it for feel: dance to records once the steps are in your feet.</p></section>';
@@ -663,8 +668,11 @@ function renderMusic(){
       if(PREF.mCount!==len&&((beat%8)+8)%8===0){len=PREF.mCount;origin=beat}
       var pos=(((beat-origin)%len)+len)%len,n=len;
       if(PREF.style==='click'||PREF.mClick)SND.click(t,pos===0?'one':'beat');
-      if(PREF.mVoice)say(WORDS[pos+1],t,1.6);at(t,function(){lightDot('m-dots',pos,n)})},0,'music'))return;
+      if(PREF.mSay==='counts')say(WORDS[pos+1],t,1.6);
+      else if(PREF.mSay==='steps'&&STEPCALL[len][pos])say(STEPCALL[len][pos],t,Math.max(1.3,Math.min(2.2,TR.bpm/80)));at(t,function(){lightDot('m-dots',pos,n)})},0,'music'))return;
     goBtn('m',true);TR.onstop=function(){goBtn('m',false);lightDot('m-dots',-1,PREF.mCount)}};
+  $('pbody').querySelectorAll('[data-msay]').forEach(function(b){b.onclick=function(){PREF.mSay=b.dataset.msay;savePref();
+    $('pbody').querySelectorAll('[data-msay]').forEach(function(x){x.setAttribute('aria-pressed',String(x===b))})}});
   $('pbody').querySelectorAll('[data-count]').forEach(function(b){b.onclick=function(){PREF.mCount=+b.dataset.count;savePref();
     $('pbody').querySelectorAll('[data-count]').forEach(function(x){x.setAttribute('aria-pressed',String(x===b))});
     if(TR.owner!=='music')lightDot('m-dots',-1,PREF.mCount);else toast('Switching to '+PREF.mCount+'-count at the next phrase')}});
